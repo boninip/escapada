@@ -905,8 +905,8 @@ async function escapadaVinculoRender(){
   const c=await escapadaVinculoCtx();if(!c)return;
   const {data,error}=await c.client.rpc('core_link_for_ref',{p_ref_type:'escapada_trip',p_ref_id:c.trip,p_organizer:null});
   if(error)throw error;
-  if(data&&data.link_id){escapadaVinculo.linkId=data.link_id;st.textContent='Vinculado al grupo «'+(data.group_name||'Cuentas')+'». Los gastos se ven y se saldan en Cuentas.';db.hidden=false;escapadaGrupoEstado(c,data)}
-  else{st.textContent='Todavía no está vinculado a un grupo de Cuentas.';vb.hidden=false;if(ob)ob.hidden=false}
+  if(data&&data.link_id){escapadaVinculo.linkId=data.link_id;escapadaGrupoSet(c.trip,data.group_id);st.textContent='Vinculado al grupo «'+(data.group_name||'Cuentas')+'». Los gastos se ven y se saldan en Cuentas.';db.hidden=false;escapadaGrupoEstado(c,data)}
+  else{escapadaGrupoSet(null,null);st.textContent='Todavía no está vinculado a un grupo de Cuentas.';vb.hidden=false;if(ob)ob.hidden=false}
  }catch(e){console.warn('Escapada vínculo',e&&e.message)}
 }
 async function escapadaVincularMostrar(){
@@ -1336,13 +1336,13 @@ async function escapadaOrganizarCrear(shade,close){
  let res;
  try{res=await c.client.rpc('core_group_create_and_link',{p_name:name,p_currency:cur.value,p_ref_type:'escapada_trip',p_ref_id:c.trip,p_organizer:null})}
  catch(e){res={error:{code:'',details:'',message:String(e&&e.message||'')}}}
- if(!res.error){escapadaOrg.busy=false;escapadaOrganizarFin(shade,close,name);return}
+ if(!res.error){escapadaOrg.busy=false;escapadaGrupoSet(c.trip,res.data&&res.data.group_id);escapadaOrganizarFin(shade,close,name);return}
  const e=res.error,code=escapadaErrCode(e);
  if(code==='LNK_YA_VINCULADO'){escapadaOrg.busy=false;close();toast('Este viaje ya tiene un grupo.');escapadaVinculoRender();return}
  if(!e.code&&!code){
   /* Sin respuesta del servidor: no sabemos si se creó. No se reintenta a ciegas: se consulta el vínculo. */
   try{const {data:l,error:e2}=await c.client.rpc('core_link_for_ref',{p_ref_type:'escapada_trip',p_ref_id:c.trip,p_organizer:null});
-   if(!e2&&l&&l.link_id){escapadaOrg.busy=false;escapadaOrganizarFin(shade,close,l.group_name||name);return}
+   if(!e2&&l&&l.link_id){escapadaOrg.busy=false;escapadaGrupoSet(c.trip,l.group_id);escapadaOrganizarFin(shade,close,l.group_name||name);return}
    err.textContent=e2?'No hay conexión y no pudimos confirmar si se creó. Revisá el estado del viaje antes de probar de nuevo.':'No hay conexión. No se creó nada.'}
   catch(e3){err.textContent='No hay conexión y no pudimos confirmar si se creó. Revisá el estado del viaje antes de probar de nuevo.'}
   reset();return;
@@ -1806,7 +1806,13 @@ create=function(){
 })();
 </script><script>
 /* Cuenta y atajo a Cuentas (alineado con Juntada V1.19.2 y Cuentas). Solo interfaz; sin cambios de permisos. */
-function escapadaOpenCuentas(){const w=window.open(ESCAPADA_CUENTAS_URL,'_blank','noopener');if(!w)window.location.href=ESCAPADA_CUENTAS_URL}
+/* Grupo de Cuentas vinculado al viaje (por viaje): Cuentas abre el grupo exacto con ?g=<id>. Sin id conocido, abre la lista como antes. */
+const escapadaGrupo={trip:null,id:null};
+function escapadaGrupoSet(trip,gid){const ok=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(gid||''));escapadaGrupo.trip=trip||null;escapadaGrupo.id=ok?String(gid).toLowerCase():null}
+function escapadaOpenCuentas(){
+ let url=ESCAPADA_CUENTAS_URL;
+ try{const e=getJuntadas().find(x=>x.id===currentJuntadaId);if(e&&e.cloudId&&escapadaGrupo.trip===e.cloudId&&escapadaGrupo.id)url+='?g='+escapadaGrupo.id}catch(_){}
+ const w=window.open(url,'_blank','noopener');if(!w)window.location.href=url}
 let escapadaAccountEmail='';
 function escapadaRenderAccount(){
  let cur='auto';try{cur=localStorage.getItem('escapada_theme')||'auto'}catch(e){}
